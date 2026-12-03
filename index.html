@@ -10684,6 +10684,179 @@
   } else {
     init();
   }
+  
+    /* === CHỨC NĂNG XÓA ẢNH KHI THÊM LỘN === */
+  (function setupPureGalleryDelete() {
+    if (!document.getElementById("pureGalleryDelStyles")) {
+      var st = document.createElement("style");
+      st.id = "pureGalleryDelStyles";
+      st.textContent =
+        ".pure-photo-item { position: relative; }" +
+        ".pure-icon-btn.danger-active { background: var(--danger); color: #fff; border-color: #f87171; }" +
+        ".pure-photo-item.del-mode-item { outline: 2px dashed rgba(239,68,68,0.78); outline-offset: -2px; }" +
+        ".pure-photo-del-btn { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%; background: rgba(239,68,68,0.95); color: #fff; border: 2px solid rgba(255,255,255,0.85); font-size: 14px; font-weight: 800; z-index: 4; box-shadow: 0 2px 8px rgba(0,0,0,0.55); }";
+      document.head.appendChild(st);
+    }
+
+    function ensurePureDeleteButton() {
+      var btn = document.getElementById("btnPureDeleteToggle");
+      if (btn) return btn;
+      var layoutBtn = document.getElementById("btnPureLayoutToggle");
+      if (!layoutBtn || !layoutBtn.parentNode) return null;
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pure-icon-btn";
+      btn.id = "btnPureDeleteToggle";
+      btn.setAttribute("aria-label", "Xóa ảnh");
+      btn.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+      layoutBtn.parentNode.insertBefore(btn, layoutBtn);
+      return btn;
+    }
+
+    renderPureGalleryView = function() {
+      var src = state.activePureGallerySource;
+      var photos = [];
+      var urlPrefix = "";
+      var targetInfo = null;
+      var activeObj = null;
+
+      if (src && src.kind === "roleAlbum") {
+        var rg = (state.roleGalleries || []).find(function(x) { return x.id === src.id; });
+        if (!rg) {
+          state.view = "roleGallery";
+          state.activePureGallerySource = null;
+          state.pureGalleryDeleteMode = false;
+          render();
+          return;
+        }
+        photos = Array.isArray(rg.photos) ? rg.photos : [];
+        urlPrefix = "rg_" + rg.id + "_";
+        targetInfo = { kind: "roleAlbum", id: rg.id };
+        activeObj = rg;
+      } else {
+        var mId = (src && src.kind === "movie") ? src.id : state.activeGalleryMovieId;
+        var movie = state.movies.find(function(m) { return m.id === mId; });
+        if (!movie) {
+          state.view = "gallery";
+          state.activeGalleryMovieId = null;
+          state.activePureGallerySource = null;
+          state.pureGalleryDeleteMode = false;
+          render();
+          return;
+        }
+        photos = getMoviePhotos(movie);
+        urlPrefix = "m_" + movie.id + "_";
+        targetInfo = { kind: "movie", id: movie.id };
+        activeObj = movie;
+      }
+
+      var curKey = targetInfo.kind + ":" + targetInfo.id;
+      if (state._lastPureGalKey !== curKey) {
+        state._lastPureGalKey = curKey;
+        state.pureGalleryDeleteMode = false;
+      }
+
+      var backBtn = document.getElementById("btnBackFromPureGallery");
+      if (backBtn && !backBtn._delResetBound) {
+        backBtn._delResetBound = true;
+        backBtn.addEventListener("click", function() {
+          state.pureGalleryDeleteMode = false;
+          state._lastPureGalKey = null;
+        });
+      }
+
+      var delToggleBtn = ensurePureDeleteButton();
+      if (delToggleBtn) {
+        if (photos.length === 0) {
+          state.pureGalleryDeleteMode = false;
+          delToggleBtn.style.display = "none";
+        } else {
+          delToggleBtn.style.display = "inline-flex";
+          delToggleBtn.classList.toggle("danger-active", !!state.pureGalleryDeleteMode);
+        }
+        delToggleBtn.onclick = function() {
+          state.pureGalleryDeleteMode = !state.pureGalleryDeleteMode;
+          renderPureGalleryView();
+          if (state.pureGalleryDeleteMode) {
+            showToast("Chạm dấu ✕ đỏ trên ảnh muốn xóa");
+          }
+        };
+      }
+
+      var toggleBtn = document.getElementById("btnPureLayoutToggle");
+      if (state.pureGallerySingleCol) {
+        toggleBtn.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+      } else {
+        toggleBtn.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>';
+      }
+
+      var grid = document.getElementById("pureGalleryGrid");
+      if (photos.length === 0) {
+        grid.innerHTML =
+          '<button type="button" class="pure-empty-upload" id="btnPureEmptyAdd" aria-label="Add photos">' +
+            '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>' +
+          '</button>';
+        document.getElementById("btnPureEmptyAdd").onclick = function() {
+          state.galleryUploadTarget = targetInfo;
+          document.getElementById("galleryAddPhotoInput").click();
+        };
+        return;
+      }
+
+      var isDelMode = !!state.pureGalleryDeleteMode;
+      var html = '<div class="pure-masonry' + (state.pureGallerySingleCol ? ' single-col' : '') + '">';
+      photos.forEach(function(blob, idx) {
+        var u = getBlobUrl(urlPrefix + idx, blob);
+        html +=
+          '<div class="pure-photo-item' + (isDelMode ? ' del-mode-item' : '') + '" data-pure-lightbox="' + idx + '">' +
+            '<img src="' + u + '" alt="" loading="lazy" decoding="async">' +
+            (isDelMode ? '<button type="button" class="pure-photo-del-btn" data-pure-del-idx="' + idx + '" aria-label="Xóa ảnh">✕</button>' : '') +
+          '</div>';
+      });
+      html += '</div>';
+      grid.innerHTML = html;
+
+      grid.onclick = function(e) {
+        var delBtn = e.target.closest("[data-pure-del-idx]");
+        if (delBtn) {
+          e.stopPropagation();
+          var delIdx = Number(delBtn.getAttribute("data-pure-del-idx"));
+          if (isNaN(delIdx) || delIdx < 0) return;
+          if (targetInfo.kind === "roleAlbum") {
+            if (!Array.isArray(activeObj.photos)) activeObj.photos = [];
+            activeObj.photos.splice(delIdx, 1);
+            if (typeof revokeRoleGalleryUrls === "function") revokeRoleGalleryUrls(activeObj.id);
+            putRecord("roleGalleries", activeObj);
+            if (activeObj.photos.length === 0) state.pureGalleryDeleteMode = false;
+          } else {
+            if (!Array.isArray(activeObj.posters) || (activeObj.posters.length === 0 && activeObj.poster)) {
+              activeObj.posters = getMoviePhotos(activeObj).slice();
+              delete activeObj.poster;
+            }
+            activeObj.posters.splice(delIdx, 1);
+            revokeMovieUrls(activeObj.id);
+            putRecord("movies", activeObj);
+            if (activeObj.posters.length === 0) state.pureGalleryDeleteMode = false;
+          }
+          renderPureGalleryView();
+          showToast("Đã xóa ảnh!");
+          return;
+        }
+
+        if (state.pureGalleryDeleteMode) return;
+        var item = e.target.closest("[data-pure-lightbox]");
+        if (!item) return;
+        var startIdx = Number(item.getAttribute("data-pure-lightbox")) || 0;
+        openLightbox(
+          photos.map(function(b, i) { return getBlobUrl(urlPrefix + i, b); }),
+          startIdx,
+          "",
+          true
+        );
+      };
+    };
+  })();
+  
 })();
 </script>
 </body>
